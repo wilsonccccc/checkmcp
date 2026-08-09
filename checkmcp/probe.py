@@ -355,10 +355,21 @@ def probe(url, token=None, discover=True):
     modern = modern_result is not None
     if modern:
         transport = ("streamable", None)
+        # L'IDENTITÉ N'EST PAS À LA RACINE. J'avais supposé un `serverInfo` au
+        # même endroit qu'en legacy ; la spec 2026-07-28 la met dans le `_meta`
+        # de chaque résultat, sous `io.modelcontextprotocol/serverInfo`.
+        # Supposé au lieu d'être lu, ça a effacé le nom de trois serveurs en
+        # base au premier réaudit — une régression invisible depuis le code.
+        # Forme réelle observée : {supportedVersions, capabilities, instructions,
+        # resultType, ttlMs, cacheScope, _meta}.
+        meta = modern_result.get("_meta") or {}
+        server_info = meta.get("io.modelcontextprotocol/serverInfo") or {}
+        versions = modern_result.get("supportedVersions") or [modern_version]
         init = {"result": {
-            "serverInfo": modern_result.get("serverInfo", {}),
+            "serverInfo": server_info,
             "capabilities": modern_result.get("capabilities", {}),
-            "protocolVersion": modern_version,
+            "protocolVersion": modern_version if modern_version in versions else versions[0],
+            "instructions": modern_result.get("instructions", ""),
         }}
 
     # 1) tentative Streamable-HTTP (ère legacy)
