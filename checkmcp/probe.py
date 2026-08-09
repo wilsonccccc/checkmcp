@@ -10,6 +10,8 @@ UA = "CheckMCP/0.1 (+https://checkmcp.com)"
 
 
 def _parse(raw):
+    if not raw:
+        return None
     for ln in raw.splitlines():
         if ln.startswith("data:"):
             try:
@@ -22,9 +24,11 @@ def _parse(raw):
         return None
 
 
-def _post(url, body, sid=None, token=None, timeout=25):
+def _post(url, body, sid=None, token=None, timeout=25, extra_headers=None):
     """Streamable-HTTP : un POST par message. Renvoie (status, session-id, raw, ms, www-authenticate)."""
     h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": UA}
+    if extra_headers:
+        h.update(extra_headers)
     if token:
         h["Authorization"] = "Bearer " + token
     if sid:
@@ -284,6 +288,59 @@ def call_one(url, name, args, token=None, session_id=None, timeout=20):
     return _shape(name, o, ms, sid)
 
 
+# ── ÈRE MODERNE (spec 2026-07-28) ──────────────────────────────────────────
+#
+# POURQUOI CE BLOC EXISTE (2026-08-09). La révision 2026-07-28 supprime le
+# handshake `initialize` et la session : la version de protocole voyage dans
+# `_meta` et l'en-tête `MCP-Protocol-Version`, et les serveurs DOIVENT
+# implémenter `server/discover`.
+#
+# Sans ce bloc, la sonde est un client « legacy » au sens de la spec, et sa
+# matrice de compatibilité est sans ambiguïté : client legacy → serveur
+# moderne = échec, « 400 Bad Request », parce que la requête n'a pas les
+# en-têtes requis. Or un handshake raté vaut ici score 0 et note F.
+#
+# Autrement dit : sans correctif, CheckMCP aurait noté F les serveurs les plus
+# à jour et les plus conformes du marché — sur un site dont toute la valeur est
+# la fiabilité de la note. C'est le pire mode de panne possible pour ce produit.
+#
+# La détection suit ce que la spec prescrit sur HTTP : tenter une requête
+# moderne, et ne retomber sur `initialize` que si la réponse n'est PAS une
+# erreur moderne reconnue. Une `UnsupportedProtocolVersionError` (-32022)
+# identifie un serveur moderne qui refuse notre version : on relit la liste
+# `supported` et on réessaie, on ne bascule pas en legacy.
+MODERN_VERSION = "2026-07-28"
+_UNSUPPORTED_VERSION = -32022
+
+
+def _modern_headers(method, version=MODERN_VERSION):
+    return {"MCP-Protocol-Version": version, "Mcp-Method": method, "Mcp-Name": "checkmcp"}
+
+
+def _modern_meta(version=MODERN_VERSION):
+    return {"io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientInfo": {"name": "checkmcp", "version": _CKVER},
+            "io.modelcontextprotocol/clientCapabilities": {}}
+
+
+def _discover(url, token=None, version=MODERN_VERSION, _retried=False):
+    """(result, version) si le serveur est moderne, (None, None) sinon."""
+    body = {"jsonrpc": "2.0", "id": 1, "method": "server/discover",
+            "params": {"_meta": _modern_meta(version)}}
+    st, _sid, raw, _ms, _wa = _post(url, body, token=token,
+                                    extra_headers=_modern_headers("server/discover", version))
+    o = _parse(raw) or {}
+    err = o.get("error") if isinstance(o.get("error"), dict) else None
+    if err and err.get("code") == _UNSUPPORTED_VERSION and not _retried:
+        # Serveur moderne, mais pas sur CETTE version : on prend la sienne.
+        supported = ((err.get("data") or {}).get("supported") or [])
+        if supported:
+            return _discover(url, token=token, version=supported[0], _retried=True)
+    if st == 200 and isinstance(o.get("result"), dict):
+        return o["result"], version
+    return None, None
+
+
 def probe(url, token=None, discover=True):
     """Retourne le Probe artifact (dict) ou {error:..., auth_required?:bool}.
     discover=False saute la découverte OAuth `.well-known` (4 GET × 4s) — utile pour le re-probe rapide des evals."""
@@ -291,9 +348,24 @@ def probe(url, token=None, discover=True):
     init = {}
     init_ms = 0
 
-    # 1) tentative Streamable-HTTP
-    st, sid, raw, init_ms, wa = _post(url, INIT, token=token)
-    if st == 200:
+    # 0) ÈRE MODERNE — `server/discover` avant tout. Voir le bloc au-dessus :
+    #    un serveur 2026-07-28 rejette `initialize` en 400, ce que la sonde
+    #    comptait comme handshake raté, donc note F.
+    modern_result, modern_version = _discover(url, token=token)
+    modern = modern_result is not None
+    if modern:
+        transport = ("streamable", None)
+        init = {"result": {
+            "serverInfo": modern_result.get("serverInfo", {}),
+            "capabilities": modern_result.get("capabilities", {}),
+            "protocolVersion": modern_version,
+        }}
+
+    # 1) tentative Streamable-HTTP (ère legacy)
+    st, sid, raw, init_ms, wa = (200, None, None, 0, None) if modern else _post(url, INIT, token=token)
+    if modern:
+        pass          # `init` est déjà construit depuis `server/discover`
+    elif st == 200:
         transport = ("streamable", sid)
         init = _parse(raw) or {}
 
@@ -326,7 +398,15 @@ def probe(url, token=None, discover=True):
         if idn is not None:
             body["id"] = idn
         if kind == "streamable":
-            _, _, r, ms, _ = _post(url, body, sid=transport[1], token=token)
+            # En moderne, chaque requête porte sa version et son identité :
+            # il n'y a plus ni session ni handshake pour les avoir dites une
+            # fois pour toutes.
+            if modern:
+                body["params"]["_meta"] = _modern_meta(modern_version)
+                _, _, r, ms, _ = _post(url, body, token=token,
+                                       extra_headers=_modern_headers(method, modern_version))
+            else:
+                _, _, r, ms, _ = _post(url, body, sid=transport[1], token=token)
             return _parse(r), ms
         return transport[1].call(body)
 
@@ -345,7 +425,8 @@ def probe(url, token=None, discover=True):
 
     try:
         result = init.get("result", {})
-        call("notifications/initialized")             # notification (sans id)
+        if not modern:
+            call("notifications/initialized")         # notification (sans id), legacy uniquement
         caps = result.get("capabilities", {})
         tools, _, tools_paginated = list_items("tools/list", "tools")
         _, tools_ms = call("tools/list", {}, idn=9)
