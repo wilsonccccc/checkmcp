@@ -2,7 +2,7 @@
 
 # CheckMCP
 
-[![PyPI](https://img.shields.io/pypi/v/audit-mcp)](https://pypi.org/project/audit-mcp/) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![GitHub Action](https://img.shields.io/badge/CI-GitHub%20Action-2088FF?logo=githubactions&logoColor=white)](action.yml) [![Web audit](https://img.shields.io/badge/web-checkmcp.dev-blue)](https://checkmcp.dev)
+[![PyPI](https://img.shields.io/pypi/v/audit-mcp)](https://pypi.org/project/audit-mcp/) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![GitHub Action](https://img.shields.io/badge/CI-GitHub%20Action-2088FF?logo=githubactions&logoColor=white)](action.yml) [![Web audit](https://img.shields.io/badge/web-checkmcp.dev-blue)](https://checkmcp.dev) [![CheckMCP MCP server](https://glama.ai/mcp/servers/H129hj/checkmcp/badges/score.svg)](https://glama.ai/mcp/servers/H129hj/checkmcp)
 
 **Vendor-neutral quality / security / context-cost audit & score for any MCP server.**
 One `uvx`/`pipx` command → an **MCP Score /100** + **causal opportunities** (why the score), Lighthouse-style.
@@ -33,6 +33,9 @@ claude mcp add audit-mcp -- uvx audit-mcp mcp
 
 Registry name: `io.github.H129hj/checkmcp` <!-- mcp-name: io.github.H129hj/checkmcp -->
 
+### Glama MCP Directory
+
+CheckMCP is listed on Glama: [CheckMCP on Glama](https://glama.ai/mcp/servers/H129hj/checkmcp). You can browse the server's tools, check its quality score, and test it online using [MCP Inspector](https://glama.ai/mcp/inspector).
 
 No dependencies (stdlib only). `tiktoken` optional for exact token counts.
 
