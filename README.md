@@ -3,6 +3,8 @@
 # CheckMCP
 
 [![PyPI](https://img.shields.io/pypi/v/audit-mcp)](https://pypi.org/project/audit-mcp/) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![GitHub Action](https://img.shields.io/badge/CI-GitHub%20Action-2088FF?logo=githubactions&logoColor=white)](action.yml) [![Web audit](https://img.shields.io/badge/web-checkmcp.dev-blue)](https://checkmcp.dev) [![CheckMCP MCP server](https://glama.ai/mcp/servers/H129hj/checkmcp/badges/score.svg)](https://glama.ai/mcp/servers/H129hj/checkmcp)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-h129hj-checkmcp-45a1374e/badge.svg)](https://www.tensorblock.co/mcp/servers/github-h129hj-checkmcp-45a1374e)
+
 
 **Vendor-neutral quality / security / context-cost audit & score for any MCP server.**
 One `uvx`/`pipx` command → an **MCP Score /100** + **causal opportunities** (why the score), Lighthouse-style.
